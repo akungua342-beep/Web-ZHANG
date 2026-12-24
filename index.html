@@ -536,12 +536,14 @@ body:not([data-view=signal]) #zsAuto{display:none}
 
   <section class="card" id="zsAuto" aria-label="ZHANG SIGNAL XAUUSD otomatis">
     <div class="hd"><div><h2>ZHANG SIGNAL XAUUSD</h2><p>Sinyal otomatis khusus emas, dihitung langsung di halaman ini dan diperbarui tiap menit</p></div></div>
+    <div class="lm-bar" id="zsTabs" role="group" aria-label="Pilih gaya trading"></div>
+    <p class="auto" id="zsNote" style="margin:0 0 6px"></p>
     <div class="zs-top"><div><span class="pn-l">Harga (PAXG, setara XAUUSD)</span><b id="zsPx">-</b></div><div><span class="pn-l">Bias H1</span><b id="zsBias">-</b></div>
      <label for="zsOff"><span class="pn-l">Selisih broker XAUUSD dikurangi PAXG ($)</span><input id="zsOff" inputmode="decimal" placeholder="0" autocomplete="off"></label></div>
     <p class="auto" id="zsSt" role="status">Memuat harga...</p>
     <div id="zsAct"></div>
     <h3 class="zs-h">Riwayat sinyal</h3><div id="zsHist"></div>
-    <p class="auto" style="margin:10px 0 0">Strategi: bias dari EMA 50 dan 200 di H1, entry di M15 saat harga ditolak dari level MSNR (A dan V) yang masih fresh dan searah bias. SL di balik level, TP 2R. Sinyal hanya dibuat saat halaman ini terbuka, memakai harga PAXG/USDT Binance sebagai pengganti emas, jadi isi kolom selisih broker agar angkanya sama dengan platform Anda. Strategi ini belum diuji dengan data historis dan bisa rugi. Bukan saran investasi.</p>
+    <p class="auto" style="margin:10px 0 0">Sinyal hanya dibuat saat halaman ini terbuka, memakai harga PAXG dari bursa kripto sebagai pengganti emas, jadi isi kolom selisih broker agar angkanya sama dengan platform Anda. Setiap gaya punya riwayat sendiri. Strategi belum diuji dengan data historis dan bisa rugi. Bukan saran investasi.</p>
   </section>
   <section class="card" id="liveSig" aria-label="Sinyal otomatis live">
     <div class="hd"><div><h2>Sinyal otomatis live</h2><p>Gauge BUY/SELL tiap pair, dihitung ulang otomatis dari data live TradingView</p></div></div>
@@ -1761,63 +1763,69 @@ setCur();$('pnD').value=today;draw();calcFx();loadFx(false)})();
 </script>
 <script>
 (function(){
- var B='https://data-api.binance.vision/api/v3/',KS='zt_zs',KO='zt_zsoff',$=function(i){return document.getElementById(i)},SG=[],OFF=0,started=0,LAST=null;
- try{SG=JSON.parse(localStorage.getItem(KS))||[]}catch(e){}try{OFF=parseFloat(localStorage.getItem(KO))||0}catch(e){}
+ var KS='zt_zs',KO='zt_zsoff',KY='zt_zsty',$=function(i){return document.getElementById(i)},SG=[],OFF=0,Y='intra',started=0,LAST=null,SRCN='',ERRS=[];
+ var CF={scalp:{n:'Scalping',bi:1,ei:0,rr:1.5,exp:72e5,note:'Scalping: bias dari EMA 50 dan 200 di M15, level MSNR dari M15, entry di M5. TP 1,5R dengan SL ketat, aktif maksimal 2 jam. Lebih sering muncul, tetapi spread dan slippage lebih terasa.'},
+  intra:{n:'Intraday',bi:2,ei:1,rr:2,exp:864e5,note:'Intraday: bias dari EMA 50 dan 200 di H1, level MSNR dari H1, entry di M15. TP 2R, aktif maksimal 24 jam.'}},
+  TFS=['5m','15m','1h'],SEC={'5m':300,'15m':900,'1h':3600};
+ try{SG=JSON.parse(localStorage.getItem(KS))||[]}catch(e){}try{OFF=parseFloat(localStorage.getItem(KO))||0}catch(e){}try{Y=localStorage.getItem(KY)==='scalp'?'scalp':'intra'}catch(e){}
+ SG.forEach(function(s){if(!s.y)s.y='intra';if(!s.rr)s.rr=2});
  function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
- function sv(){try{localStorage.setItem(KS,JSON.stringify(SG.slice(-50)))}catch(e){}}
- var SRCN='';
- function J(u){return fetch(u).then(function(r){if(!r.ok)throw 0;return r.json()})}
+ function sv(){try{localStorage.setItem(KS,JSON.stringify(SG.slice(-80)))}catch(e){}}
+ function J(u){return fetch(u).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})}
  function N(rows,sec,m){return rows.map(m).map(function(x){return[x[0]*1000,x[1],x[2],x[3],x[4],'0',x[0]*1000+sec*1000-1]})}
  var SRC=[
   ['Binance',function(i,l){return J('https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval='+i+'&limit='+l)}],
   ['Binance',function(i,l){return J('https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval='+i+'&limit='+l)}],
-  ['Kraken',function(i,l){var s=i==='1h'?3600:900;return J('https://api.kraken.com/0/public/OHLC?pair=PAXGUSD&interval='+s/60).then(function(j){var k=Object.keys(j.result).filter(function(x){return x!=='last'})[0];return N(j.result[k].slice(-l),s,function(r){return[r[0],r[1],r[2],r[3],r[4]]})})}],
-  ['Coinbase',function(i,l){var s=i==='1h'?3600:900;return J('https://api.exchange.coinbase.com/products/PAXG-USD/candles?granularity='+s).then(function(r){return N(r.slice().reverse().slice(-l),s,function(x){return[x[0],x[3],x[2],x[1],x[4]]})})}],
-  ['Gate.io',function(i,l){var s=i==='1h'?3600:900;return J('https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=PAXG_USDT&interval='+i+'&limit='+Math.min(l,1000)).then(function(r){return N(r,s,function(x){return[+x[0],x[5],x[3],x[4],x[2]]})})}]];
- function load(n){return Promise.all([SRC[n][1]('1h',500),SRC[n][1]('15m',300)]).then(function(r){if(r[0].length<210||r[1].length<30)throw 0;SRCN=SRC[n][0];return r}).catch(function(e){if(n<SRC.length-1)return load(n+1);throw e})}
+  ['Kraken',function(i,l){var s=SEC[i];return J('https://api.kraken.com/0/public/OHLC?pair=PAXGUSD&interval='+s/60).then(function(j){var k=Object.keys(j.result).filter(function(x){return x!=='last'})[0];return N(j.result[k].slice(-l),s,function(r){return[r[0],r[1],r[2],r[3],r[4]]})})}],
+  ['Coinbase',function(i,l){var s=SEC[i];return J('https://api.exchange.coinbase.com/products/PAXG-USD/candles?granularity='+s).then(function(r){return N(r.slice().reverse().slice(-l),s,function(x){return[x[0],x[3],x[2],x[1],x[4]]})})}],
+  ['Gate.io',function(i,l){var s=SEC[i];return J('https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=PAXG_USDT&interval='+i+'&limit='+Math.min(l,1000)).then(function(r){return N(r,s,function(x){return[+x[0],x[5],x[3],x[4],x[2]]})})}]];
+ function load(n){return Promise.all(TFS.map(function(t){return SRC[n][1](t,t==='5m'?300:500)})).then(function(r){if(r[0].length<30||r[1].length<210||r[2].length<210)throw new Error('data kurang');SRCN=SRC[n][0];return r}).catch(function(e){ERRS.push(SRC[n][0]+': '+((e&&e.message)||'gagal'));if(n<SRC.length-1)return load(n+1);throw e})}
  function P(k){return k.map(function(x){return{t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],e:+x[6]}})}
  function ema(v,n){var k=2/(n+1),e=v[0],r=[];v.forEach(function(x){e=x*k+e*(1-k);r.push(e)});return r}
- function atr(a,n){var s=0,m=a.slice(-n-1);for(var i=1;i<m.length;i++)s+=Math.max(m[i].h-m[i].l,Math.abs(m[i].h-m[i].c+m[i].c-m[i-1].c),Math.abs(m[i].l-m[i-1].c));return s/n}
+ function atr(a,n){var s=0,m=a.slice(-n-1);for(var i=1;i<m.length;i++)s+=Math.max(m[i].h-m[i].l,Math.abs(m[i].h-m[i-1].c),Math.abs(m[i].l-m[i-1].c));return s/n}
  function levels(h){var C=h.map(function(x){return x.c}),r=[],d=3;
   for(var i=d;i<C.length-d;i++){var L=C.slice(i-d,i),R=C.slice(i+1,i+d+1),a=C[i]>Math.max.apply(0,L)&&C[i]>=Math.max.apply(0,R),v=C[i]<Math.min.apply(0,L)&&C[i]<=Math.min.apply(0,R);
    if(!a&&!v)continue;var p=C[i],t=0;for(var j=i+2;j<h.length;j++){if(a?h[j].h>=p:h[j].l<=p){t=1;break}}if(!t)r.push({p:p,a:a})}
   return r}
  function f(n){return(n+OFF).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})}
+ function rr(n){return String(n).replace('.',',')}
  function wib(t){return new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Jakarta'}).format(new Date(t))+' WIB'}
- function run(res){var now=Date.now(),H=P(res[0]).filter(function(x){return x.e<now}),M=P(res[1]).filter(function(x){return x.e<now}),live=+res[1][res[1].length-1][4],
-  cl=H.map(function(x){return x.c}),e50=ema(cl,50),e200=ema(cl,200),n=cl.length-1,bias=(e50[n]>e200[n]&&cl[n]>e200[n])?1:(e50[n]<e200[n]&&cl[n]<e200[n])?-1:0,lv=levels(H),a15=atr(M,14),tol=.25*a15;
-  SG.forEach(function(s){if(s.st!=='open')return;for(var i=0;i<M.length;i++){var c=M[i];if(c.t<=s.ct)continue;var hs=s.d>0?c.l<=s.sl:c.h>=s.sl,ht=s.d>0?c.h>=s.tp:c.l<=s.tp;if(hs){s.st='sl';break}if(ht){s.st='tp';break}}if(s.st==='open'&&now-s.t>864e5)s.st='exp'});
-  var fresh=false;
-  if(bias){[M[M.length-2],M[M.length-1]].forEach(function(c){if(!c||fresh)return;lv.forEach(function(L){if(fresh)return;var ok,en=c.c,sl,rk;
-   if(bias>0&&!L.a&&c.l<=L.p+tol&&c.l>=L.p-1.5*a15&&c.c>L.p&&c.c>c.o){sl=Math.min(c.l,L.p)-.3*a15;rk=en-sl}
-   else if(bias<0&&L.a&&c.h>=L.p-tol&&c.h<=L.p+1.5*a15&&c.c<L.p&&c.c<c.o){sl=Math.max(c.h,L.p)+.3*a15;rk=sl-en}else return;
-   if(rk<.5*a15||rk>3*a15)return;if(SG.some(function(s){return s.d===bias&&Math.abs(s.lv-L.p)<a15&&now-s.t<432e5}))return;
-   SG.push({t:now,ct:c.e,d:bias,en:en,sl:sl,tp:en+bias*2*rk,lv:L.p,st:'open'});fresh=true})})}
+ function analyze(y,D,now){var c=CF[y],H=P(D[c.bi]).filter(function(x){return x.e<now}),M=P(D[c.ei]).filter(function(x){return x.e<now}),live=+D[0][D[0].length-1][4],
+  cl=H.map(function(x){return x.c}),e50=ema(cl,50),e200=ema(cl,200),n=cl.length-1,bias=(e50[n]>e200[n]&&cl[n]>e200[n])?1:(e50[n]<e200[n]&&cl[n]<e200[n])?-1:0,lv=levels(H),aE=atr(M,14),tol=.25*aE,done=false;
+  SG.forEach(function(s){if(s.y!==y||s.st!=='open')return;for(var i=0;i<M.length;i++){var k=M[i];if(k.t<=s.ct)continue;var hs=s.d>0?k.l<=s.sl:k.h>=s.sl,ht=s.d>0?k.h>=s.tp:k.l<=s.tp;if(hs){s.st='sl';break}if(ht){s.st='tp';break}}if(s.st==='open'&&now-s.t>c.exp)s.st='exp'});
+  if(bias){[M[M.length-2],M[M.length-1]].forEach(function(k){if(!k||done)return;lv.forEach(function(L){if(done)return;var en=k.c,sl,rk;
+   if(bias>0&&!L.a&&k.l<=L.p+tol&&k.l>=L.p-1.5*aE&&k.c>L.p&&k.c>k.o){sl=Math.min(k.l,L.p)-.3*aE;rk=en-sl}
+   else if(bias<0&&L.a&&k.h>=L.p-tol&&k.h<=L.p+1.5*aE&&k.c<L.p&&k.c<k.o){sl=Math.max(k.h,L.p)+.3*aE;rk=sl-en}else return;
+   if(rk<.5*aE||rk>3*aE)return;if(SG.some(function(s){return s.y===y&&s.d===bias&&Math.abs(s.lv-L.p)<aE&&now-s.t<c.exp/2}))return;
+   SG.push({y:y,rr:c.rr,t:now,ct:k.e,d:bias,en:en,sl:sl,tp:en+bias*c.rr*rk,lv:L.p,st:'open'});done=true})})}
   var ah=atr(H,14),sp=lv.filter(function(l){return!l.a&&l.p<live}).sort(function(a,b){return b.p-a.p})[0],rs=lv.filter(function(l){return l.a&&l.p>live}).sort(function(a,b){return a.p-b.p})[0],plans=[];
-  if(sp&&bias>=0){var s1=sp.p-.6*ah;plans.push({d:1,en:sp.p,sl:s1,tp:sp.p+2*(sp.p-s1)})}
-  if(rs&&bias<=0){var s2=rs.p+.6*ah;plans.push({d:-1,en:rs.p,sl:s2,tp:rs.p-2*(s2-rs.p)})}
-  sv();LAST={plans:plans,px:live,bias:bias,sup:lv.filter(function(l){return!l.a&&l.p<live}).map(function(l){return l.p}).sort(function(a,b){return b-a})[0],res:lv.filter(function(l){return l.a&&l.p>live}).map(function(l){return l.p}).sort(function(a,b){return a-b})[0],at:now};draw()}
- function draw(){if(!LAST)return;var L=LAST,act=$('zsAct'),h=$('zsHist');$('zsPx').textContent='$'+f(L.px);$('zsBias').textContent=L.bias>0?'▲ BULLISH':L.bias<0?'▼ BEARISH':'• NETRAL';
-  $('zsSt').textContent='Diperbarui '+wib(L.at)+' (sumber harga: '+SRCN+' PAXG). Dicek ulang tiap menit selama halaman terbuka.';act.textContent='';
-  var op=SG.filter(function(s){return s.st==='open'}).reverse();
-  if(!op.length){var w=el('div','zs-c');w.appendChild(el('b','',L.bias?'Menunggu setup searah bias '+(L.bias>0?'bullish':'bearish'):'Bias netral: belum ada sinyal'));
-   w.appendChild(el('small','','Support fresh terdekat: '+(L.sup?'$'+f(L.sup):'-')+' · Resistance fresh terdekat: '+(L.res?'$'+f(L.res):'-')+'. Sinyal muncul saat harga ditolak dari level fresh dengan candle M15 yang close searah bias.'));act.appendChild(w)}
-  op.forEach(function(s){var c=el('div','zs-c'),g=el('div','zs-g'),t=el('span','sg '+(s.d>0?'buy':'sell'),'XAUUSD '+(s.d>0?'▲ BUY':'▼ SELL'));c.appendChild(t);
-   [['Entry',s.en],['Stop loss',s.sl],['Take profit (2R)',s.tp],['Level dasar',s.lv]].forEach(function(x){var d=el('div');d.appendChild(el('span','',x[0]));d.appendChild(el('b','','$'+f(x[1])));g.appendChild(d)});
-   c.appendChild(g);c.appendChild(el('small','','Sinyal '+wib(s.t)+'. Dasar: rejection di level '+(s.d>0?'V':'A')+' fresh (MSNR), searah bias H1. Aktif sampai TP atau SL tersentuh, atau 24 jam. Risiko maksimal 1% modal.'));act.appendChild(c)});
-  drawPlan(act,L);h.textContent='';var cl=SG.filter(function(s){return s.st!=='open'}).reverse(),w=0,l=0;SG.forEach(function(s){if(s.st==='tp')w++;if(s.st==='sl')l++});
-  if(!cl.length)h.appendChild(el('p','auto','Belum ada sinyal yang selesai.'));else h.appendChild(el('p','auto','Selesai: '+w+' kena TP, '+l+' kena SL ('+(w+l?Math.round(w/(w+l)*100):0)+'% menang), hasil bersih '+((w*2-l)>=0?'+':'')+(w*2-l)+'R.'));
-  cl.slice(0,10).forEach(function(s){var r=el('div','zs-r'),b=el('span','zs-b '+s.st,s.st==='tp'?'TP kena (+2R)':s.st==='sl'?'SL kena (-1R)':'Kedaluwarsa');
-   r.appendChild(el('span','',wib(s.t)+' · '+(s.d>0?'BUY':'SELL')+' · entry $'+f(s.en)));r.appendChild(b);h.appendChild(r)})}
- function drawPlan(act,L){if(!L.plans||!L.plans.length)return;act.appendChild(el('h3','zs-h','Rencana entry (order limit)'));
-  L.plans.forEach(function(p){var c=el('div','zs-c plan'),g=el('div','zs-g'),t=el('span','sg '+(p.d>0?'buy':'sell'),'XAUUSD '+(p.d>0?'▲ BUY LIMIT':'▼ SELL LIMIT'));c.appendChild(t);
-   [['Entry',f(p.en)],['Stop loss',f(p.sl)],['Take profit (2R)',f(p.tp)],['Jarak dari harga',Math.abs(L.px-p.en).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})]].forEach(function(x){var d=el('div');d.appendChild(el('span','',x[0]));d.appendChild(el('b','','$'+x[1]));g.appendChild(d)});
-   c.appendChild(g);c.appendChild(el('small','','Pasang order limit di level '+(p.d>0?'V':'A')+' fresh terdekat'+(L.bias?', searah bias H1.':' (bias netral, kedua arah).')+' Entry baru berlaku bila harga menyentuh level. Rencana ini belum masuk riwayat; sinyal resmi muncul di atas bila harga ditolak dari level.'));act.appendChild(c)})}
- function tick(){if(document.body.getAttribute('data-view')!=='signal')return;load(0).then(run).catch(function(){$('zsSt').textContent='Harga tidak bisa dimuat dari Binance, Kraken, Coinbase, maupun Gate.io. Penyebab paling umum: halaman dibuka di pratinjau yang memblokir akses internet (unduh file lalu buka di Chrome atau Edge), jaringan memblokir situs bursa kripto (coba data seluler atau VPN), atau Anda offline. Muat ulang halaman setelah mencoba.'})}
+  if(sp&&bias>=0){var s1=sp.p-.6*ah;plans.push({d:1,en:sp.p,sl:s1,tp:sp.p+c.rr*(sp.p-s1)})}
+  if(rs&&bias<=0){var s2=rs.p+.6*ah;plans.push({d:-1,en:rs.p,sl:s2,tp:rs.p-c.rr*(s2-rs.p)})}
+  return{bias:bias,plans:plans,sup:sp&&sp.p,res:rs&&rs.p}}
+ function run(D){var now=Date.now();LAST={px:+D[0][D[0].length-1][4],at:now,S:{scalp:analyze('scalp',D,now),intra:analyze('intra',D,now)}};sv();draw()}
+ function tabs(){var T=$('zsTabs');T.textContent='';['scalp','intra'].forEach(function(y){var o=SG.filter(function(s){return s.y===y&&s.st==='open'}).length,b=el('button',y===Y?'on':'',CF[y].n+(o?' ('+o+')':''));b.type='button';b.onclick=function(){Y=y;try{localStorage.setItem(KY,y)}catch(e){}draw()};T.appendChild(b)})}
+ function plan(act,L,c,px){if(!L.plans.length)return;act.appendChild(el('h3','zs-h','Rencana entry (order limit)'));
+  L.plans.forEach(function(p){var d=el('div','zs-c plan'),g=el('div','zs-g');d.appendChild(el('span','sg '+(p.d>0?'buy':'sell'),'XAUUSD '+(p.d>0?'▲ BUY LIMIT':'▼ SELL LIMIT')));
+   [['Entry',f(p.en)],['Stop loss',f(p.sl)],['Take profit ('+rr(c.rr)+'R)',f(p.tp)],['Jarak dari harga',Math.abs(px-p.en).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})]].forEach(function(x){var q=el('div');q.appendChild(el('span','',x[0]));q.appendChild(el('b','','$'+x[1]));g.appendChild(q)});
+   d.appendChild(g);d.appendChild(el('small','','Pasang order limit di level '+(p.d>0?'V':'A')+' fresh terdekat'+(L.bias?', searah bias.':' (bias netral, kedua arah).')+' Entry baru berlaku bila harga menyentuh level. Rencana ini belum masuk riwayat; sinyal resmi muncul di atas bila harga ditolak dari level.'));act.appendChild(d)})}
+ function draw(){tabs();$('zsNote').textContent=CF[Y].note;if(!LAST)return;var c=CF[Y],L=LAST.S[Y],act=$('zsAct'),h=$('zsHist');
+  $('zsPx').textContent='$'+f(LAST.px);$('zsBias').textContent=(L.bias>0?'▲ BULLISH':L.bias<0?'▼ BEARISH':'• NETRAL');
+  $('zsSt').textContent='Diperbarui '+wib(LAST.at)+' (sumber harga: '+SRCN+' PAXG). Dicek ulang tiap menit selama halaman terbuka.';act.textContent='';
+  var op=SG.filter(function(s){return s.y===Y&&s.st==='open'}).reverse();
+  if(!op.length){var w=el('div','zs-c');w.appendChild(el('b','',L.bias?'Belum ada sinyal '+c.n+' aktif, menunggu setup searah bias '+(L.bias>0?'bullish':'bearish'):'Bias netral: belum ada sinyal '+c.n));
+   w.appendChild(el('small','','Support fresh terdekat: '+(L.sup?'$'+f(L.sup):'-')+' · Resistance fresh terdekat: '+(L.res?'$'+f(L.res):'-')+'. Sinyal muncul saat harga ditolak dari level fresh dengan candle yang close searah bias.'));act.appendChild(w)}
+  op.forEach(function(s){var d=el('div','zs-c'),g=el('div','zs-g');d.appendChild(el('span','sg '+(s.d>0?'buy':'sell'),'XAUUSD '+(s.d>0?'▲ BUY':'▼ SELL')+' · '+c.n));
+   [['Entry',s.en],['Stop loss',s.sl],['Take profit ('+rr(s.rr)+'R)',s.tp],['Level dasar',s.lv]].forEach(function(x){var q=el('div');q.appendChild(el('span','',x[0]));q.appendChild(el('b','','$'+f(x[1])));g.appendChild(q)});
+   d.appendChild(g);d.appendChild(el('small','','Sinyal '+wib(s.t)+'. Dasar: rejection di level '+(s.d>0?'V':'A')+' fresh (MSNR), searah bias. Aktif sampai TP atau SL tersentuh, atau habis waktu. Risiko maksimal 1% modal.'));act.appendChild(d)});
+  plan(act,L,c,LAST.px);
+  h.textContent='';var cl=SG.filter(function(s){return s.y===Y&&s.st!=='open'}).reverse(),w2=0,l2=0,net=0;cl.forEach(function(s){if(s.st==='tp'){w2++;net+=s.rr}if(s.st==='sl'){l2++;net-=1}});
+  h.appendChild(el('p','auto',cl.length?'Selesai ('+c.n+'): '+w2+' kena TP, '+l2+' kena SL ('+(w2+l2?Math.round(w2/(w2+l2)*100):0)+'% menang), hasil bersih '+(net>=0?'+':'')+rr(Math.round(net*10)/10)+'R.':'Belum ada sinyal '+c.n+' yang selesai.'));
+  cl.slice(0,10).forEach(function(s){var r=el('div','zs-r');r.appendChild(el('span','',wib(s.t)+' · '+(s.d>0?'BUY':'SELL')+' · entry $'+f(s.en)));r.appendChild(el('span','zs-b '+s.st,s.st==='tp'?'TP kena (+'+rr(s.rr)+'R)':s.st==='sl'?'SL kena (-1R)':'Kedaluwarsa'));h.appendChild(r)})}
+ function tick(){if(document.body.getAttribute('data-view')!=='signal')return;ERRS=[];load(0).then(run).catch(function(){var fr=window.self!==window.top;$('zsSt').textContent=(fr?'Halaman ini tampil di dalam pratinjau atau bingkai yang memblokir akses internet. Unduh file index.html lalu buka langsung di Chrome atau Edge. ':'Harga tidak bisa dimuat. Coba ganti jaringan (data seluler atau VPN), matikan ad-blocker untuk halaman ini, lalu muat ulang. ')+'Rincian: '+ERRS.join(' | ')})}
  function go(){if(!started&&document.body.getAttribute('data-view')==='signal'){started=1;tick();setInterval(tick,6e4)}else if(started)tick()}
  $('zsOff').value=OFF?String(OFF).replace('.',','):'';
  $('zsOff').addEventListener('input',function(){var v=parseFloat(this.value.replace(',','.'));OFF=isFinite(v)?v:0;try{localStorage.setItem(KO,String(OFF))}catch(e){}draw()});
- go();new MutationObserver(go).observe(document.body,{attributes:true,attributeFilter:['data-view']})})();
+ draw();go();new MutationObserver(go).observe(document.body,{attributes:true,attributeFilter:['data-view']})})();
 </script>
 </body>
 </html>
